@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>C++ & C# オンラインエディタ</title>
+    <style>
+        /* 全体のデザイン調整 */
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #1e1e1e;
+            color: #d4d4d4;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            box-sizing: border-box;
+        }
+        h1 {
+            margin: 0 0 15px 0;
+            font-size: 20px;
+            color: #569cd6;
+        }
+        /* コントロール部分（ボタンなど） */
+        .controls {
+            margin-bottom: 15px;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+        select, button {
+            padding: 8px 15px;
+            background-color: #333333;
+            color: #ffffff;
+            border: 1px solid #555555;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        select:focus, button:focus {
+            outline: none;
+            border-color: #007acc;
+        }
+        button#run-btn {
+            background-color: #0e639c;
+            border-color: #1177bb;
+            font-weight: bold;
+        }
+        button#run-btn:hover {
+            background-color: #1177bb;
+        }
+        /* エディタと出力画面の並び */
+        .container {
+            display: flex;
+            flex: 1;
+            gap: 15px;
+            min-height: 0;
+        }
+        .box {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+        .label {
+            font-size: 12px;
+            font-weight: bold;
+            margin-bottom: 5px;
+            color: #aaaaaa;
+            text-transform: uppercase;
+        }
+        /* 入力エリアと出力エリアの設定 */
+        textarea, pre {
+            flex: 1;
+            margin: 0;
+            padding: 15px;
+            background-color: #1c1c1c;
+            border: 1px solid #2d2d2d;
+            border-radius: 6px;
+            font-family: 'Consolas', 'Courier New', Courier, monospace;
+            font-size: 14px;
+            overflow: auto;
+            box-sizing: border-box;
+        }
+        textarea {
+            color: #9cdcfe;
+            resize: none;
+            line-height: 1.5;
+        }
+        textarea:focus {
+            outline: none;
+            border-color: #007acc;
+        }
+        pre {
+            color: #6a9955;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            background-color: #000000;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>C++ / C# Web Compiler</h1>
+
+    <!-- 言語選択と実行ボタン -->
+    <div class="controls">
+        <select id="language-select">
+            <option value="cpp">C++</option>
+            <option value="csharp">C#</option>
+        </select>
+        <button id="run-btn">実行する</button>
+    </div>
+
+    <!-- メインコンテンツエリア -->
+    <div class="container">
+        <!-- 左側：コード入力 -->
+        <div class="box">
+            <div class="label">Source Code</div>
+            <textarea id="code-editor" placeholder="ここにコードを入力してください..."></textarea>
+        </div>
+        
+        <!-- 右側：実行結果出力 -->
+        <div class="box">
+            <div class="label">Console Output</div>
+            <pre id="output-screen">ここに実行結果が表示されます。</pre>
+        </div>
+    </div>
+
+    <!-- 実行処理のJavaScript（セキュリティ回避用プロキシ対応版） -->
+    <script>
+        const runBtn = document.getElementById('run-btn');
+        const codeEditor = document.getElementById('code-editor');
+        const outputScreen = document.getElementById('output-screen');
+        const languageSelect = document.getElementById('language-select');
+
+        // 言語ごとの初期コードテンプレート
+        const templates = {
+            cpp: `#include <iostream>\n\nint main() {\n    std::cout << "Hello, C++ World!" << std::endl;\n    return 0;\n}`,
+            csharp: `using System;\n\nclass Program {\n    static void Main() {\n        Console.WriteLine("Hello, C# World!");\n    }\n}`
+        };
+
+        // 初期表示はC++
+        codeEditor.value = templates.cpp;
+
+        // 言語切り替え時の処理
+        languageSelect.addEventListener('change', () => {
+            const selectedLang = languageSelect.value;
+            codeEditor.value = templates[selectedLang];
+        });
+
+        // 実行ボタンが押されたときの処理
+        runBtn.addEventListener('click', async () => {
+            const selectedLang = languageSelect.value;
+            const codeText = codeEditor.value;
+
+            outputScreen.textContent = "コンパイル中... 少々お待ちください...";
+            runBtn.disabled = true;
+
+            // コンパイラ名の判定
+            const compilerName = selectedLang === 'cpp' ? 'gcc-head' : 'dotnet-core-head';
+
+            const requestData = {
+                compiler: compilerName,
+                code: codeText,
+                save: false
+            };
+
+            try {
+                // パソコンからの直接通信エラーを回避するため、無料のCORSプロキシを経由してWandboxに送信します
+                const proxyUrl = 'https://corsproxy.io?';
+                const targetUrl = 'https://wandbox.org/api/compile.json';
+
+                const response = await fetch(proxyUrl + encodeURIComponent(targetUrl), {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(requestData)
+                });
+
+                if (!response.ok) {
+                    throw new Error('サーバーからの応答がありませんでした。');
+                }
+
+                const result = await response.json();
+                let output = "";
+                
+                if (result.program_output) {
+                    output += result.program_output;
+                }
+                if (result.compiler_error) {
+                    output += "[コンパイルエラー]\n" + result.compiler_error;
+                }
+                if (result.program_error) {
+                    output += "[実行時エラー]\n" + result.program_error;
+                }
+                if (!output) {
+                    output = "プログラムは正常に終了しましたが、何も出力されませんでした。";
+                }
+
+                outputScreen.textContent = output;
+
+            } catch (error) {
+                outputScreen.textContent = "エラーが発生しました:\n" + error.message + "\n\n※このエラーは、GitHubにアップロードして公開（GitHub Pages化）すると完全に解消される場合があります。";
+            } finally {
+                runBtn.disabled = false;
+            }
+        });
+    </script>
+
+</body>
+</html>
